@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Flappy Poop 💩</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; background:#b3e5fc; font-family:sans-serif; touch-action:none; }
+  #gameContainer { display:flex; justify-content:center; align-items:center; height:100%; position:relative; }
+  canvas { background:linear-gradient(#b3e5fc,#e0f7fa); }
+  #overlay { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; background:rgba(255,255,255,0.8); font-size:20px; font-weight:bold; text-align:center; z-index:2; }
+  #btn { margin-top:10px; padding:10px 16px; background:#222; color:#fff; border:none; border-radius:8px; font-size:16px; }
+</style>
+</head>
+<body>
+<div id="gameContainer">
+  <canvas id="game" width="360" height="640"></canvas>
+  <div id="overlay">
+    <div id="message">Tocca per iniziare</div>
+    <button id="btn">Salta / Ricomincia</button>
+  </div>
+</div>
+
+<audio id="fartSound" src="assets/fart.mp3" preload="auto"></audio>
+<audio id="bgMusic" src="assets/music.mp3" preload="auto" loop></audio>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const overlay = document.getElementById("overlay");
+  const message = document.getElementById("message");
+  const btn = document.getElementById("btn");
+  const fartSound = document.getElementById("fartSound");
+  const bgMusic = document.getElementById("bgMusic");
+
+  const W = canvas.width, H = canvas.height, groundY = H * 0.85;
+  let running=false, gameOver=false, score=0, best=parseInt(localStorage.getItem("fp_best")||"0");
+  const poopImg = new Image(); poopImg.src = "assets/poop.png";
+  const toiletImg = new Image(); toiletImg.src = "assets/toilet.png";
+  const poop = { x: W*0.28, y: H/2, w: 40, h: 40, vy: 0 };
+  const G = 2000, FLAP = -600, SPEED = 200, GAP = 140;
+  const toilets = [];
+
+  function reset() {
+    poop.y = H/2; poop.vy=0; toilets.length=0; score=0;
+    running=false; gameOver=false; overlay.style.display="flex";
+  }
+
+  function spawnToilet() {
+    const gapY = Math.random()*(H-GAP-100)+50;
+    toilets.push({ x: W+60, gapY, w: 60 });
+  }
+
+  function flap() {
+    fartSound.currentTime = 0; fartSound.play();
+    if (!running && !gameOver) {
+      running=true; overlay.style.display="none";
+      bgMusic.currentTime=0; bgMusic.play();
+      return;
+    }
+    if (gameOver) { reset(); return; }
+    poop.vy = FLAP;
+  }
+
+  canvas.addEventListener("pointerdown", flap);
+  btn.addEventListener("click", flap);
+
+  let lastTime=0, spawnTimer=0;
+  function loop(ts) {
+    const dt = (ts-lastTime)/1000 || 0; lastTime=ts;
+    update(dt); draw(); requestAnimationFrame(loop);
+  }
+
+  function update(dt) {
+    if (!running) return;
+    poop.vy += G*dt; poop.y += poop.vy*dt;
+    if (poop.y + poop.h/2 >= groundY) { poop.y=groundY-poop.h/2; die(); }
+    if (poop.y - poop.h/2 <= 0) poop.y = poop.h/2;
+    spawnTimer += dt;
+    if (spawnTimer > 1.5) { spawnTimer=0; spawnToilet(); }
+    for (let i=toilets.length-1; i>=0; i--) {
+      const t = toilets[i]; t.x -= SPEED*dt;
+      if (t.x + t.w < 0) { toilets.splice(i,1); score++; if(score>best){best=score; localStorage.setItem("fp_best",best);} }
+      const inX = poop.x+poop.w/2 > t.x && poop.x-poop.w/2 < t.x + t.w;
+      if (inX) {
+        if (poop.y - poop.h/2 < t.gapY - GAP/2 || poop.y + poop.h/2 > t.gapY + GAP/2) die();
+      }
+    }
+  }
+
+  function die() {
+    gameOver=true; running=false;
+    message.textContent = `Game Over! Punti: ${score} | Record: ${best}`;
+    overlay.style.display="flex"; bgMusic.pause();
+  }
+
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle="#b3e5fc"; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#8bc34a"; ctx.fillRect(0,groundY,W,H-groundY);
+    toilets.forEach(t=>{
+      ctx.drawImage(toiletImg, t.x, 0, t.w, t.gapY-GAP/2);
+      ctx.drawImage(toiletImg, t.x, t.gapY+GAP/2, t.w, groundY-(t.gapY+GAP/2));
+    });
+    ctx.drawImage(poopImg, poop.x-poop.w/2, poop.y-poop.h/2, poop.w, poop.h);
+    ctx.fillStyle="#000"; ctx.font="20px sans-serif";
+    ctx.fillText(`Punti: ${score}`, 10, 25);
+    ctx.fillText(`Record: ${best}`, W-140, 25);
+  }
+
+  reset(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
